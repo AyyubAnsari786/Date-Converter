@@ -502,7 +502,7 @@
       if (t.type === '(') { pos++; var v = parseExpression(); eat(')'); return v; }
       throw new Error('Unexpected token ' + t.type);
     }
-    function parsePostfix() { var v = parsePrimary(); while (peek() && peek().type === '%') { pos++; v = v / 100; } return v; }
+    function parsePostfix() { return parsePrimary(); }
     function parseUnary() {
       var t = peek();
       if (t && t.type === '-') { pos++; return -parseUnary(); }
@@ -511,10 +511,15 @@
     }
     function parseTerm() {
       var v = parseUnary();
-      while (peek() && (peek().type === '*' || peek().type === '/')) {
-        var op = peek().type; pos++;
-        var r = parseUnary();
-        if (op === '*') v = v * r; else { if (r === 0) throw new Error('Division by zero'); v = v / r; }
+      while (peek()) {
+        var op = peek().type;
+        if (op === '*' || op === '/') { pos++; var r1 = parseUnary(); if (op === '*') v = v * r1; else { if (r1 === 0) throw new Error('Division by zero'); v = v / r1; } }
+        else if (op === '%') {
+          var next = tokens[pos + 1];
+          var startsOperand = next && (next.type === 'num' || next.type === '(');
+          if (startsOperand) { pos++; var r2 = parseUnary(); if (r2 === 0) throw new Error('Modulo by zero'); v = v % r2; } // binary modulo
+          else { pos++; v = v / 100; } // postfix percentage: x% -> x/100
+        } else break;
       }
       return v;
     }

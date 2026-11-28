@@ -279,9 +279,80 @@
     ok('not ambiguous ISO', D.detectAmbiguous('2025-08-06', true) === null);
   })();
 
-  /* ---------- summary ---------- */
-  var summary = document.getElementById('summary');
-  summary.textContent = passed + ' passed, ' + failed + ' failed, ' + (passed + failed) + ' total';
-  summary.className = failed === 0 ? 'pass' : 'fail';
-  document.title = (failed === 0 ? 'PASS' : 'FAIL') + ' — Datewise tests';
+  /* pure summary emitted first; async DOM tests appended later re-emit */
+  emitSummary();
+
+  /* ============ DOM-level async tests (calculator + text tools) ============ */
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  async function runDomTests() {
+    var d = document;
+    var calls = []; var clip = { writeText: async function (t) { calls.push(String(t)); } };
+    try { Object.defineProperty(navigator, 'clipboard', { value: clip, configurable: true }); } catch (e) { try { navigator.clipboard = clip; } catch (e2) {} }
+    var inp = d.getElementById('calcInput'); var result = d.getElementById('calcResult');
+    if (!inp || !result) { ok('calc fixture present', false, 'no calcInput'); emitSummary(); return; }
+    function setVal(v) { inp.value = v; inp.dispatchEvent(new Event('input', { bubbles: true })); }
+    function val() { return result.dataset.value || result.textContent; }
+
+    // empty input -> reset to —, no stale value, after animation finishes
+    setVal('12+12'); await sleep(550);
+    setVal(''); await sleep(550);
+    ok('empty input resets result to —', val() === '—', 'got ' + val());
+    ok('no stale value after animation', val() === '—', 'got ' + val());
+    setVal('1 +'); ok('no stale value from previous expression', val() === '—' || val() === '1', 'got ' + val());
+    setVal(''); await sleep(550);
+
+    // lone number echoes exactly, no copy
+    calls = []; setVal('12'); await sleep(550);
+    ok('lone "12" -> 12', val() === '12', 'got ' + val());
+    ok('lone number NOT copied', calls.length === 0, 'calls=' + JSON.stringify(calls));
+
+    // "12+12" -> 24, exactly one clipboard write after debounce
+    setVal(''); await sleep(550); calls.length = 0; setVal('12+12'); await sleep(700); await Promise.resolve();
+    ok('"12+12" -> 24', val() === '24', 'got ' + val());
+    console.log('CLIP', !!navigator.clipboard, navigator.clipboard===clip, typeof (navigator.clipboard&&navigator.clipboard.writeText)); ok('exactly one clipboard write', calls.length === 1 && calls[0] === '24', 'calls=' + JSON.stringify(calls));
+
+    // "12+12+5" -> one copy of 29, not two (24 then 29)
+    calls = []; setVal('12+12'); await sleep(60); setVal('12+12+5'); await sleep(550);
+    ok('settled "12+12+5" -> 29', val() === '29', 'got ' + val());
+    ok('one copy of 29, not two', calls.filter(function (x) { return x === '29'; }).length === 1 && calls.indexOf('24') < 0, 'calls=' + JSON.stringify(calls));
+
+    // invalid/incomplete muted, no error flash, no copy
+    calls = []; setVal('12+12+'); await sleep(50);
+    ok('incomplete -> muted, no error', d.getElementById('calcNotice').hidden && result.classList.contains('calc-muted'));
+    ok('incomplete -> no copy', calls.length === 0, 'calls=' + JSON.stringify(calls));
+
+    // Clear resets immediately + cancels
+    setVal('512+1'); await sleep(50); setVal(''); await sleep(550); ok('Clear resets', val() === '—');
+
+    /* text tools */
+    var ti = d.getElementById('textInput'); var to = d.getElementById('textOutput'); var cp = d.getElementById('copyText');
+    ti.value = 'hello world'; ti.dispatchEvent(new Event('input', { bubbles: true }));
+    calls = []; d.querySelector('[data-case="upper"]').dispatchEvent(new Event('click', { bubbles: true })); await sleep(50);
+    ok('text transformation output', to.textContent === 'HELLO WORLD', to.textContent);
+    ok('text output auto-copies', calls.indexOf('HELLO WORLD') >= 0, 'calls=' + JSON.stringify(calls));
+    ok('copy icon inside output box', !!(cp && cp.closest && cp.closest('.output-wrap')));
+    ok('#copyText bottom button removed', !d.querySelector('.text-actions #copyText'));
+    ok('#copyText id stable', !!cp && cp.id === 'copyText');
+    // active case re-applies live + auto-copies on edit
+    calls = []; ti.value = 'hello again'; ti.dispatchEvent(new Event('input', { bubbles: true })); await sleep(500);
+    ok('active case re-applies on edit', to.textContent === 'HELLO AGAIN', to.textContent);
+    ok('edit auto-copies once', calls.filter(function (x) { return x === 'HELLO AGAIN'; }).length === 1, 'calls=' + JSON.stringify(calls));
+    // no auto-copy empty
+    calls = []; ti.value = '   '; ti.dispatchEvent(new Event('input', { bubbles: true })); await sleep(500);
+    ok('no auto-copy empty', !calls.some(function (t) { return !t.trim(); }), 'calls=' + JSON.stringify(calls));
+
+    emitSummary();
+  }
+
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('DOMContentLoaded', function () { runDomTests(); });
+  }
+
+  function emitSummary() {
+    var summary = document.getElementById('summary');
+    summary.textContent = passed + ' passed, ' + failed + ' failed, ' + (passed + failed) + ' total';
+    summary.className = failed === 0 ? 'pass' : 'fail';
+    document.title = (failed === 0 ? 'PASS' : 'FAIL') + ' — Datewise tests';
+  }
 })();

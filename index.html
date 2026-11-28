@@ -360,7 +360,13 @@
             </div>
             <div class="text-io">
               <label class="field-label" for="textOutput">Output</label>
-              <div class="output placeholder" id="textOutput" aria-live="polite">Your transformed text will appear here.</div>
+              <div class="output-wrap">
+                <div class="output placeholder" id="textOutput" aria-live="polite">Your transformed text will appear here.</div>
+                <button class="copy copy-corner" id="copyText" type="button" aria-label="Copy output" title="Copy output">
+                  <svg class="icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+                  <svg class="icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 12 5 5 9-11"/></svg>
+                </button>
+              </div>
             </div>
           </div>
           <p class="counts mono" id="textCounts" aria-live="polite">0 words · 0 characters · 0 lines</p>
@@ -392,11 +398,6 @@
             <button class="btn btn-ghost" id="undoText" type="button" aria-label="Undo">↶ Undo</button>
             <button class="btn btn-ghost" id="redoText" type="button" aria-label="Redo">↷ Redo</button>
             <span class="spacer"></span>
-            <button class="btn btn-primary copy" id="copyText" type="button">
-              <svg class="icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
-              <svg class="icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 12 5 5 9-11"/></svg>
-              Copy output
-            </button>
             <button class="btn btn-secondary" id="clearText" type="button">Clear text</button>
           </div>
         </section>
@@ -442,6 +443,7 @@
             </button>
           </div>
           <span class="copied-badge" id="calcCopied" role="status" aria-live="polite" hidden>Copied</span>
+          <span class="calc-copy-hint" id="calcCopyHint" role="status" hidden>Press Copy</span>
         </div>
         <div class="numpad" aria-label="Number pad">
           <button class="key" type="button" data-key="7">7</button>

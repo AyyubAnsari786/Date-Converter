@@ -80,3 +80,34 @@ Site "Datewise" upgraded in place. No backend, no tracking, no build step. Vanil
 
 ### Git
 - Branch **`upgrade-datewise-3d`**; small commits; PR to `main` on confirm.
+
+---
+
+## Additional upgrades (applied on top, branch upgrade-datewise-calc-text)
+
+### A. Calculator
+1. **Live result**: updates instantly as you type or tap keys, no Calculate needed. **Muted preview** while expression is incomplete/invalid (.calc-muted); **never an error flash mid-typing** (error ole=alert only on completion).
+2. **Visual feedback**: every digit/operator key **flashes/glows** (.pressed + .glow) for **both on-screen keypad and physical keyboard**; result **pulses + rolls** (odometer) when value changes; **newly-typed character highlighted in the field** (mirror overlay <mark class=new-char>).
+3. **Auto-copy on completion**: pressing **=, Enter, or Calculate** copies result automatically; **not** on every keystroke (user-action requirement); small **"Copied"** badge + **toast** + **ria-live Result copied**. **Clipboard-failure fallback**: always-visible **Copy** button + 'Copy failed - use the Copy button' + announcement.
+4. **Labeled copy icon** beside the result for manual copying.
+5. **History panel**: moved out of below into a **side panel** (right column desktop; **collapsible drawer** mobile); **last 20** (was 10); expression = result; **click to reuse**; **per-row copy icon**; **Clear history**. Two-pane (calculator left, history right). Kept id=calcHistory. Added id=calcCopy, id=clearHistory, id=historyToggle, id=historyDrawer, id=calcMirror, id=calcCopied.
+- Physical keyboard: digits/operators type; **Enter/=** completes; **Backspace**; **Escape** clears; key glow maps physical keys to pad keys.
+
+### B. Text case tools
+1. **Auto-copy** transformed output on every transformation; **Copied** confirmation; same Result copied announcement.
+2. **Copy icon** on the side of output for manual copying (id=copyText).
+3. **Clear + Undo** retained; **no auto-copy when output empty**.
+
+### C. Footer
+1. Removed **Run tests** + **Source** links (and 	ests.html link) from footer + site.
+2. Only: Datewise works entirely in your browser. No accounts, uploads, or tracking. (was ...backend, or tracking.).
+3. 	ests.html **kept in repo, unlinked**.
+
+### D. Consistency
+- One shared **copyToClipboard()** helper (
+avigator.clipboard + **document.execCommand('copy')** fallback; never copies empty), used by **Convert, Calculator, Text** (and Compare/bulk). copyText kept as alias.
+- **prefers-reduced-motion**: blink/flash/roll disabled; **simple color change** (.calc-changed, .key.glow no transform, no pulse anim). CSS + JS isReduced().
+- **ria-live**: #copyLive sr-only region announces **Result copied**; result ria-live=polite; errors ole=alert. Added Copied/Copy failed states.
+
+### Tests
+- Verified: 148 (suite) + 41 + 28 + 28 checks; live/auto-copy/no-keystroke-copy/fallback/history/footer all green.

@@ -624,13 +624,24 @@
   var toastTimer = null;
   function toast(message) { var t = $('toast'); if (!t) return; t.textContent = message || 'Copied to clipboard'; t.hidden = false; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.remove('show'); t.hidden = true; }, 2100); }
 
-  async function copyText(text, btn) {
+  /* One shared copyToClipboard() helper (navigator.clipboard + execCommand fallback). */
+  async function copyToClipboard(text, btn, opts) {
+    opts = opts || {};
     text = String(text == null ? '' : text);
-    try { if (W.navigator && W.navigator.clipboard && W.navigator.clipboard.writeText) await W.navigator.clipboard.writeText(text); else fallbackCopy(text); } catch (e) { fallbackCopy(text); }
-    if (btn) { btn.classList.add('copied'); setTimeout(function () { btn.classList.remove('copied'); }, 1400); }
-    toast('Copied to clipboard');
+    if (text === '') return false; // never copy empty output
+    var ok = false;
+    try { if (W.navigator && W.navigator.clipboard && W.navigator.clipboard.writeText) { await W.navigator.clipboard.writeText(text); ok = true; } } catch (e) { ok = false; }
+    if (!ok) ok = fallbackCopy(text);
+    if (btn) { btn.classList.add('copied'); clearTimeout(btn._copiedT); btn._copiedT = setTimeout(function () { btn.classList.remove('copied'); }, 1400); }
+    if (ok) { toast(opts.message || 'Copied'); announce(opts.announce || 'Result copied'); if (opts.badgeId) flashBadge(opts.badgeId); }
+    else { toast(opts.failMessage || 'Copy failed - use the Copy button'); announce('Copy failed'); }
+    return ok;
   }
-  function fallbackCopy(text) { try { var ta = doc.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'; doc.body.appendChild(ta); ta.select(); doc.execCommand('copy'); doc.body.removeChild(ta); } catch (e) {} }
+  function fallbackCopy(text) { try { var ta = doc.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'; ta.setAttribute('readonly', ''); doc.body.appendChild(ta); ta.select(); var ok = doc.execCommand('copy'); doc.body.removeChild(ta); return !!ok; } catch (e) { return false; } }
+  function announce(msg) { var r = $('copyLive'); if (!r) return; r.textContent = ''; r.textContent = msg; }
+  function flashBadge(id) { var b = $(id); if (!b) return; b.hidden = false; clearTimeout(b._t); b._t = setTimeout(function () { b.hidden = true; }, 1400); }
+  /* Back-compat alias. */
+  var copyText = copyToClipboard;
 
   /* ============================================================ theme ============================================================ */
   var THEMES = ['light', 'dark', 'system'];
@@ -827,7 +838,7 @@
     card.appendChild(el('small', null, direction === 'subtract' ? 'Subtract' : 'Add'));
     var v = el('div', 'result-value mono'); v.textContent = sheet + '  ·  ' + WEEKDAY_LONG[dayOfWeek(result.year, result.month, result.day)]; card.appendChild(v);
     var meta = el('div', 'muted'); meta.style.fontSize = '12px'; meta.style.marginTop = '6px'; meta.textContent = 'ISO ' + iso + ' · ' + formatFriendly(result, !!(src.hour || src.minute)); card.appendChild(meta);
-    var btn = el('button', 'copy'); btn.type = 'button'; btn.setAttribute('aria-label', 'Copy result'); btn.innerHTML = COPY_ICON + CHECK_ICON + '<span class="copy-label">Copy</span>'; btn.addEventListener('click', function () { copyText(sheet, btn); }); card.appendChild(btn);
+    var btn = el('button', 'copy'); btn.type = 'button'; btn.setAttribute('aria-label', 'Copy result'); btn.innerHTML = COPY_ICON + CHECK_ICON + '<span class="copy-label">Copy</span>'; btn.addEventListener('click', function () { copyToClipboard(sheet, btn); }); card.appendChild(btn);
     out.appendChild(card);
   }
 
@@ -846,7 +857,7 @@
     if (notice) { if (errors) { notice.textContent = errors + ' line' + (errors > 1 ? 's' : '') + ' could not be read.'; notice.hidden = false; } else notice.hidden = true; }
     return results;
   }
-  function bulkCopyAll() { var out = $('bulkOutput'); copyText(out ? out.value : '', $('bulkCopy')); }
+  function bulkCopyAll() { var out = $('bulkOutput'); copyToClipboard(out ? out.value : '', $('bulkCopy')); }
   function bulkCSV() {
     var results = W.__bulkResults || runBulk() || [];
     var rows = [['input', 'iso']].concat(results.map(function (r) { return [r.input, r.iso]; }));
@@ -898,7 +909,12 @@
   function snapshotUndo() { var inp = $('textInput'); if (!inp) return; var v = inp.value; clearTimeout(undoTimer); undoTimer = setTimeout(function () { if (v !== lastSnapshot) { undoStack.push(lastSnapshot); if (undoStack.length > 100) undoStack.shift(); redoStack = []; lastSnapshot = v; } }, 350); }
   function undoText() { var inp = $('textInput'); if (!inp || !undoStack.length) return; redoStack.push(inp.value); inp.value = undoStack.pop(); lastSnapshot = inp.value; updateCounts(); }
   function redoText() { var inp = $('textInput'); if (!inp || !redoStack.length) return; undoStack.push(inp.value); inp.value = redoStack.pop(); lastSnapshot = inp.value; updateCounts(); }
-  function applyTransform(type) { var inp = $('textInput'); var out = $('textOutput'); if (!inp || !out) return; var source = inp.value; if (!source.trim() && type !== 'trim') { toast('Enter some text first'); return; } renderCharFlip(out, transformText(type, source)); out.classList.remove('placeholder'); }
+  function applyTransform(type) {
+    var inp = $('textInput'); var out = $('textOutput'); if (!inp || !out) return; var source = inp.value; if (!source.trim() && type !== 'trim') { toast('Enter some text first'); return; }
+    var result = transformText(type, source); renderCharFlip(out, result); out.classList.remove('placeholder');
+    // AUTO-COPY transformed output (never copy empty), with Copied confirmation.
+    if (String(result).trim() !== '') copyToClipboard(result, $('copyText'), { message: 'Copied', announce: 'Result copied', failMessage: 'Copy failed - use the Copy button' });
+  }
   function findReplace(all) {
     var inp = $('textInput'); var out = $('textOutput'); if (!inp || !out) return; var find = $('findInput') ? $('findInput').value : ''; var repl = $('replaceInput') ? $('replaceInput').value : ''; if (find === '') { toast('Enter text to find'); return; }
     var source = inp.value; var result; if (all) result = source.split(find).join(repl); else { var idx = source.indexOf(find); result = idx < 0 ? source : source.slice(0, idx) + repl + source.slice(idx + find.length); }
@@ -907,32 +923,114 @@
 
   /* ============================================================ CALCULATOR ============================================================ */
   var calcHistory = [];
+  var CALC_HISTORY_MAX = 20;
+  var calcLastGood = '—';
+
   function renderHistory() {
-    var list = $('calcHistory'); if (!list) return; clearNode(list); if (!calcHistory.length) { list.appendChild(el('li', 'muted empty-hist', 'No calculations yet.')); return; }
-    calcHistory.slice(0, 10).forEach(function (h) {
-      var li = el('li'); li.innerHTML = '<span>' + escapeHtml(h.expr) + '</span> = <b>' + escapeHtml(h.result) + '</b>'; li.tabIndex = 0;
-      li.addEventListener('click', function () { var inp = $('calcInput'); if (inp) { inp.value = h.expr; inp.focus(); } runCalc(); });
-      li.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); var inp = $('calcInput'); if (inp) inp.value = h.expr; runCalc(); } });
+    var list = $('calcHistory'); if (!list) return; clearNode(list);
+    if (!calcHistory.length) { list.appendChild(el('li', 'muted empty-hist', 'No calculations yet.')); return; }
+    calcHistory.slice(0, CALC_HISTORY_MAX).forEach(function (h) {
+      var li = el('li'); li.tabIndex = 0; li.className = 'history-row';
+      li.innerHTML = '<span class="hist-expr">' + escapeHtml(h.expr) + '</span><span class="hist-eq">=</span><b class="hist-result mono">' + escapeHtml(h.result) + '</b>';
+      var copyBtn = el('button', 'copy hist-copy'); copyBtn.type = 'button'; copyBtn.setAttribute('aria-label', 'Copy result ' + h.result); copyBtn.innerHTML = COPY_ICON + CHECK_ICON;
+      copyBtn.addEventListener('click', function (ev) { ev.stopPropagation(); copyToClipboard(h.result, copyBtn); });
+      li.appendChild(copyBtn);
+      li.addEventListener('click', function () { reuseHistory(h.expr); });
+      li.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); reuseHistory(h.expr); } });
       list.appendChild(li);
     });
   }
-  function runCalc() {
-    var inp = $('calcInput'); var resultEl = $('calcResult'); var notice = $('calcNotice'); if (!inp || !resultEl) return;
-    if (notice) { notice.hidden = true; notice.textContent = ''; } var raw = inp.value.trim(); if (!raw) { resultEl.textContent = '—'; return; }
+  function reuseHistory(expr) { var inp = $('calcInput'); if (!inp) return; inp.value = expr; inp.focus(); updateCalcLive(); }
+  function pushHistory(expr, result) { calcHistory.unshift({ expr: expr, result: result }); calcHistory = calcHistory.slice(0, CALC_HISTORY_MAX); renderHistory(); }
+  function clearHistory() { calcHistory = []; renderHistory(); }
+
+  /* Compute a calc result without touching the DOM. */
+  function computeCalc(raw) {
+    raw = (raw || '').trim(); if (!raw) return { ok: false, empty: true };
     var dateExpr = evaluateDateExpression(raw);
-    if (dateExpr) { var p = dateExpr.parts; odometerRoll(resultEl, formatSpreadsheet(p)); resultEl.title = formatSpreadsheet(p) + ' · ' + WEEKDAY_LONG[dayOfWeek(p.year, p.month, p.day)]; pushHistory(raw, formatSpreadsheet(p)); return; }
-    try { var value = evaluateMath(raw); var formatted = formatNumber(value); odometerRoll(resultEl, formatted); pushHistory(raw, formatted); }
-    catch (e) { resultEl.textContent = '—'; showError(notice, 'That expression can’t be calculated. Use numbers, +, −, ×, ÷, %, parentheses, and unary minus.'); }
+    if (dateExpr) { var p = dateExpr.parts; var out = formatSpreadsheet(p); return { ok: true, kind: 'date', value: out, copy: out, title: out + ' · ' + WEEKDAY_LONG[dayOfWeek(p.year, p.month, p.day)] }; }
+    try { var value = evaluateMath(raw); var formatted = formatNumber(value); return { ok: true, kind: 'number', value: formatted, copy: formatted, numeric: value }; }
+    catch (e) { return { ok: false }; }
   }
-  function pushHistory(expr, result) { calcHistory.unshift({ expr: expr, result: result }); calcHistory = calcHistory.slice(0, 10); renderHistory(); }
-  function calcInsert(str) { var inp = $('calcInput'); if (!inp) return; inp.value = inp.value + str; inp.focus(); runCalc(); }
-  function calcBackspace() { var inp = $('calcInput'); if (!inp) return; inp.value = inp.value.slice(0, -1); inp.focus(); runCalc(); }
-  function calcClear() { var inp = $('calcInput'); if (!inp) return; inp.value = ''; inp.focus(); var r = $('calcResult'); if (r) r.textContent = '—'; }
+
+  function setCalcResult(text, title) {
+    var resultEl = $('calcResult'); if (!resultEl) return;
+    if (title) resultEl.title = title; else resultEl.removeAttribute('title');
+    var prev = resultEl.dataset.value;
+    odometerRoll(resultEl, text);
+    if (prev !== text) pulseResult(resultEl);
+  }
+  function pulseResult(el) {
+    // reduced-motion: simple color change instead of blink/roll
+    el.classList.remove('calc-pulse', 'calc-changed'); void el.offsetWidth;
+    el.classList.add(isReduced() ? 'calc-changed' : 'calc-pulse');
+    clearTimeout(el._pulseT); el._pulseT = setTimeout(function () { el.classList.remove('calc-pulse', 'calc-changed'); }, 500);
+  }
+
+  /* LIVE update while typing/tapping — muted preview, never an error flash. */
+  function updateCalcLive() {
+    var inp = $('calcInput'); var resultEl = $('calcResult'); var notice = $('calcNotice'); if (!inp || !resultEl) return;
+    if (notice) { notice.hidden = true; notice.textContent = ''; }
+    renderCalcMirror();
+    var res = computeCalc(inp.value);
+    if (res.ok) { setCalcResult(res.value, res.title || null); resultEl.classList.remove('calc-muted'); calcLastGood = res.value; }
+    else { resultEl.textContent = inp.value.trim() ? calcLastGood : '—'; resultEl.classList.add('calc-muted'); } // muted preview, no error
+  }
+
+  /* COMPLETION: '=', Enter, or Calculate. Single result + history + AUTO-COPY. */
+  function completeCalc() {
+    var inp = $('calcInput'); var resultEl = $('calcResult'); var notice = $('calcNotice'); if (!inp || !resultEl) return;
+    if (notice) { notice.hidden = true; notice.textContent = ''; }
+    var raw = inp.value.trim(); if (!raw) return;
+    var res = computeCalc(raw);
+    if (!res.ok) { showError(notice, 'That expression can’t be calculated. Use numbers, +, −, ×, ÷, %, parentheses, and unary minus.'); resultEl.classList.add('calc-muted'); return; }
+    setCalcResult(res.value, res.title || null); resultEl.classList.remove('calc-muted'); calcLastGood = res.value;
+    pushHistory(raw, res.copy);
+    autoCopyResult(res.copy);
+  }
+  /* Back-compat alias used elsewhere. */
+  function runCalc() { completeCalc(); }
+
+  function autoCopyResult(text) {
+    var text2 = String(text == null ? '' : text); if (text2.trim() === '') return; // never copy empty
+    copyToClipboard(text2, $('calcCopy'), { badgeId: 'calcCopied', message: 'Copied', announce: 'Result copied', failMessage: 'Copy failed - use the Copy button' });
+  }
+
+  function calcInsert(str) { var inp = $('calcInput'); if (!inp) return; inp.value = inp.value + str; inp.focus(); updateCalcLive(); flashNewChar(); }
+  function calcBackspace() { var inp = $('calcInput'); if (!inp) return; inp.value = inp.value.slice(0, -1); inp.focus(); updateCalcLive(); flashNewChar(); }
+  function calcClear() { var inp = $('calcInput'); if (!inp) return; inp.value = ''; inp.focus(); var r = $('calcResult'); if (r) { r.textContent = '—'; r.classList.remove('calc-muted'); } renderCalcMirror(); if ($('calcNotice')) $('calcNotice').hidden = true; }
+
+  /* ---- keypad key glow + physical keyboard mapping ---- */
+  function flashKey(btn) { if (!btn) return; btn.classList.add('pressed', 'glow'); clearTimeout(btn._kt); btn._kt = setTimeout(function () { btn.classList.remove('pressed', 'glow'); }, 150); }
+  function cssEscapeStr(s) { return String(s).replace(/["\\\]]/g, '\\$&'); }
+  function flashKeyForPhysical(e) {
+    var key = e.key; var sel = null;
+    if (key.length === 1 && key >= '0' && key <= '9') sel = '[data-key="' + key + '"]';
+    else if (key === '+' || key === '-' || key === '*' || key === '/' || key === '%' || key === '(' || key === ')' || key === '.') sel = '[data-key="' + cssEscapeStr(key) + '"]';
+    else if (key === 'Backspace') sel = '[data-key="backspace"]';
+    else if (key === 'Enter' || key === '=') sel = '[data-key="="]';
+    else if (key === 'Escape') sel = '[data-key="clear"]';
+    if (sel) { var btn = doc.querySelector('.numpad ' + sel); if (btn) flashKey(btn); }
+  }
+
+  /* ---- in-field newly-typed-character highlight (mirror overlay) ---- */
+  function renderCalcMirror(hlPos) {
+    var inp = $('calcInput'); var m = $('calcMirror'); if (!inp || !m) return;
+    var v = inp.value;
+    if (hlPos == null) { m.innerHTML = escapeHtml(v); return; }
+    var before = escapeHtml(v.slice(0, hlPos)); var mid = escapeHtml(v.slice(hlPos, hlPos + 1)); var after = escapeHtml(v.slice(hlPos + 1));
+    m.innerHTML = before + (mid ? '<mark class="new-char">' + mid + '</mark>' : '') + after;
+  }
+  var mirrorClearT = null;
+  function flashNewChar() {
+    var inp = $('calcInput'); if (!inp) return; var v = inp.value; var caret = inp.selectionStart == null ? v.length : inp.selectionStart; var pos = caret - 1; if (pos < 0) pos = v.length - 1;
+    renderCalcMirror(pos); clearTimeout(mirrorClearT); mirrorClearT = setTimeout(function () { renderCalcMirror(); }, 400);
+  }
 
   /* ============================================================ copy wiring ============================================================ */
   function initCopy() {
-    doc.querySelectorAll('.copy[data-copy]').forEach(function (btn) { btn.addEventListener('click', function () { var src = $(btn.getAttribute('data-copy')); var text = src ? src.textContent : ''; if (!text || /Awaiting|appear here|YYYY-MM-DD/.test(text)) return; copyText(text, btn); }); });
-    var copyTextBtn = $('copyText'); if (copyTextBtn) copyTextBtn.addEventListener('click', function () { var out = $('textOutput'); if (!out || out.classList.contains('placeholder')) return; copyText(outputText(out), copyTextBtn); });
+    doc.querySelectorAll('.copy[data-copy]').forEach(function (btn) { btn.addEventListener('click', function () { var src = $(btn.getAttribute('data-copy')); var text = src ? src.textContent : ''; if (!text || /Awaiting|appear here|YYYY-MM-DD/.test(text)) return; copyToClipboard(text, btn); }); });
+    var copyTextBtn = $('copyText'); if (copyTextBtn) copyTextBtn.addEventListener('click', function () { var out = $('textOutput'); if (!out || out.classList.contains('placeholder')) return; copyToClipboard(outputText(out), copyTextBtn); });
     var bulkCopy = $('bulkCopy'); if (bulkCopy) bulkCopy.addEventListener('click', bulkCopyAll);
   }
 
@@ -1002,17 +1100,32 @@
     var findReplaceBtn = $('findReplaceBtn'); if (findReplaceBtn) findReplaceBtn.addEventListener('click', function () { findReplace(false); });
     var findReplaceAllBtn = $('findReplaceAllBtn'); if (findReplaceAllBtn) findReplaceAllBtn.addEventListener('click', function () { findReplace(true); });
 
-    var calculateButton = $('calculateButton'); if (calculateButton) calculateButton.addEventListener('click', runCalc);
-    doc.querySelectorAll('[data-operator]').forEach(function (btn) { btn.addEventListener('click', function () { calcInsert(btn.getAttribute('data-operator')); }); });
+    var calculateButton = $('calculateButton'); if (calculateButton) calculateButton.addEventListener('click', completeCalc);
+    doc.querySelectorAll('[data-operator]').forEach(function (btn) { btn.addEventListener('click', function () { calcInsert(btn.getAttribute('data-operator')); flashKey(btn); }); });
     doc.querySelectorAll('.key').forEach(function (btn) {
       btn.addEventListener('click', function () {
-        var k = btn.getAttribute('data-key'); btn.classList.add('pressed'); setTimeout(function () { btn.classList.remove('pressed'); }, 90);
-        if (k === '=') return runCalc(); if (k === 'backspace') return calcBackspace(); if (k === 'clear') return calcClear();
+        var k = btn.getAttribute('data-key'); flashKey(btn);
+        if (k === '=') return completeCalc(); if (k === 'backspace') return calcBackspace(); if (k === 'clear') return calcClear();
         if (k === '*') return calcInsert(' * '); if (k === '/') return calcInsert(' / '); if (k === '+') return calcInsert(' + '); if (k === '-') return calcInsert(' - ');
         return calcInsert(k);
       });
     });
-    var calcInput = $('calcInput'); if (calcInput) calcInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); runCalc(); } });
+    var calcInput = $('calcInput');
+    if (calcInput) {
+      // LIVE result as you type
+      calcInput.addEventListener('input', function () { updateCalcLive(); flashNewChar(); });
+      // physical keyboard support + key glow + '=' / Enter completion
+      calcInput.addEventListener('keydown', function (e) {
+        flashKeyForPhysical(e);
+        if (e.key === 'Enter' || e.key === '=') { e.preventDefault(); completeCalc(); }
+        else if (e.key === 'Escape') { e.preventDefault(); calcClear(); }
+      });
+    }
+    var calcCopy = $('calcCopy'); if (calcCopy) calcCopy.addEventListener('click', function () { var r = $('calcResult'); var t = r ? (r.dataset.value || r.textContent) : ''; copyToClipboard(t, calcCopy, { badgeId: 'calcCopied', message: 'Copied', announce: 'Result copied' }); });
+    var clearHistoryBtn = $('clearHistory'); if (clearHistoryBtn) clearHistoryBtn.addEventListener('click', clearHistory);
+    var historyToggle = $('historyToggle'); var historyDrawer = $('historyDrawer');
+    if (historyToggle && historyDrawer) historyToggle.addEventListener('click', function () { var open = historyToggle.getAttribute('aria-expanded') === 'true'; historyToggle.setAttribute('aria-expanded', open ? 'false' : 'true'); historyDrawer.hidden = open; });
+
     renderHistory();
 
     initTilt(); initParallax(); initHeroScene(); registerSW();

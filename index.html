@@ -403,72 +403,97 @@
 
         <!-- ================= CALCULATOR ================= -->
         <section class="panel panel-calc" id="panel-calc" role="tabpanel" aria-labelledby="tab-calc" tabindex="0" hidden>
-          <div class="panel-heading">
-            <div>
-              <h2>Quick calculator</h2>
-              <p>Basic arithmetic with parentheses, percentages, and safe evaluation. Currency symbols and digit grouping are handled automatically.</p>
-            </div>
-          </div>
-          <label class="field-label" for="calcInput">Expression</label>
-          <div class="math-row">
-            <input class="text-input mono" id="calcInput" autocomplete="off" inputmode="none" placeholder="e.g. 1,500 / 3 + 24.50" aria-describedby="calcNotice">
-            <button class="btn btn-primary convert-btn" id="calculateButton" type="button">Calculate</button>
-          </div>
-          <div class="calc-chips" aria-label="Insert operator">
-            <button class="chip" type="button" data-operator=" + ">+</button>
-            <button class="chip" type="button" data-operator=" - ">−</button>
-            <button class="chip" type="button" data-operator=" * ">×</button>
-            <button class="chip" type="button" data-operator=" / ">÷</button>
-            <button class="chip" type="button" data-operator=" % ">%</button>
-            <button class="chip" type="button" data-operator="(">(</button>
-            <button class="chip" type="button" data-operator=")">)</button>
-          </div>
+  <div class="panel-heading">
+    <div>
+      <h2>Quick calculator</h2>
+      <p>Basic arithmetic with parentheses, percentages, and safe evaluation. Currency symbols and digit grouping are handled automatically. Result updates live.</p>
+    </div>
+  </div>
+  <label class="field-label" for="calcInput">Expression</label>
+  <div class="math-row">
+    <div class="calc-input-wrap">
+      <input class="text-input mono" id="calcInput" autocomplete="off" inputmode="none" placeholder="e.g. 1,500 / 3 + 24.50" aria-describedby="calcNotice calcHint">
+      <div class="calc-mirror" id="calcMirror" aria-hidden="true"></div>
+    </div>
+    <button class="btn btn-primary convert-btn" id="calculateButton" type="button">Calculate</button>
+  </div>
+  <p class="muted calc-hint" id="calcHint">Type to see a live result. Press =, Enter, or Calculate to finish — result is copied automatically.</p>
+  <div class="calc-chips" aria-label="Insert operator">
+    <button class="chip" type="button" data-operator=" + ">+</button>
+    <button class="chip" type="button" data-operator=" - ">−</button>
+    <button class="chip" type="button" data-operator=" * ">×</button>
+    <button class="chip" type="button" data-operator=" / ">÷</button>
+    <button class="chip" type="button" data-operator=" % ">%</button>
+    <button class="chip" type="button" data-operator="(">(</button>
+    <button class="chip" type="button" data-operator=")">)</button>
+  </div>
 
-          <div class="calc-layout">
-            <div class="calc-result tilt" data-tilt aria-live="polite">
-              <small>Result</small>
-              <b id="calcResult" class="mono">—</b>
-            </div>
-            <div class="numpad" aria-label="Number pad">
-              <button class="key" type="button" data-key="7">7</button>
-              <button class="key" type="button" data-key="8">8</button>
-              <button class="key" type="button" data-key="9">9</button>
-              <button class="key key-op" type="button" data-key="/">÷</button>
-              <button class="key" type="button" data-key="4">4</button>
-              <button class="key" type="button" data-key="5">5</button>
-              <button class="key" type="button" data-key="6">6</button>
-              <button class="key key-op" type="button" data-key="*">×</button>
-              <button class="key" type="button" data-key="1">1</button>
-              <button class="key" type="button" data-key="2">2</button>
-              <button class="key" type="button" data-key="3">3</button>
-              <button class="key key-op" type="button" data-key="-">−</button>
-              <button class="key" type="button" data-key="0">0</button>
-              <button class="key" type="button" data-key=".">.</button>
-              <button class="key key-op" type="button" data-key="%">%</button>
-              <button class="key key-op" type="button" data-key="+">+</button>
-              <button class="key" type="button" data-key="(">(</button>
-              <button class="key" type="button" data-key=")">)</button>
-              <button class="key key-op" type="button" data-key="backspace" aria-label="Backspace">⌫</button>
-              <button class="key key-op" type="button" data-key="clear" aria-label="Clear">C</button>
-              <button class="key key-eq" type="button" data-key="=" aria-label="Equals">=</button>
-            </div>
+  <div class="calc-two-pane">
+    <div class="calc-main">
+      <div class="calc-layout">
+        <div class="calc-result tilt" data-tilt aria-live="polite">
+          <small>Result</small>
+          <div class="calc-result-row">
+            <b id="calcResult" class="mono">—</b>
+            <button class="copy calc-copy" type="button" id="calcCopy" aria-label="Copy result" title="Copy result">
+              <svg class="icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+              <svg class="icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m5 12 5 5 9-11"/></svg>
+              <span class="copy-label">Copy</span>
+            </button>
           </div>
-          <div class="notice" id="calcNotice" role="alert" hidden></div>
+          <span class="copied-badge" id="calcCopied" role="status" aria-live="polite" hidden>Copied</span>
+        </div>
+        <div class="numpad" aria-label="Number pad">
+          <button class="key" type="button" data-key="7">7</button>
+          <button class="key" type="button" data-key="8">8</button>
+          <button class="key" type="button" data-key="9">9</button>
+          <button class="key key-op" type="button" data-key="/">÷</button>
+          <button class="key" type="button" data-key="4">4</button>
+          <button class="key" type="button" data-key="5">5</button>
+          <button class="key" type="button" data-key="6">6</button>
+          <button class="key key-op" type="button" data-key="*">×</button>
+          <button class="key" type="button" data-key="1">1</button>
+          <button class="key" type="button" data-key="2">2</button>
+          <button class="key" type="button" data-key="3">3</button>
+          <button class="key key-op" type="button" data-key="-">−</button>
+          <button class="key" type="button" data-key="0">0</button>
+          <button class="key" type="button" data-key=".">.</button>
+          <button class="key key-op" type="button" data-key="%">%</button>
+          <button class="key key-op" type="button" data-key="+">+</button>
+          <button class="key" type="button" data-key="(">(</button>
+          <button class="key" type="button" data-key=")">)</button>
+          <button class="key key-op" type="button" data-key="backspace" aria-label="Backspace">⌫</button>
+          <button class="key key-op" type="button" data-key="clear" aria-label="Clear">C</button>
+          <button class="key key-eq" type="button" data-key="=" aria-label="Equals">=</button>
+        </div>
+      </div>
+      <div class="notice" id="calcNotice" role="alert" hidden></div>
+    </div>
 
-          <section class="card glass" aria-labelledby="historyTitle">
-            <h3 id="historyTitle">History <span class="muted">(last 10)</span></h3>
-            <ul class="history" id="calcHistory"><li class="muted empty-hist">No calculations yet.</li></ul>
-          </section>
-        </section>
+    <aside class="calc-history" aria-label="Calculation history">
+      <button class="history-toggle btn btn-ghost" id="historyToggle" type="button" aria-expanded="true" aria-controls="historyDrawer">
+        <span>History</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <div class="history-drawer" id="historyDrawer">
+        <div class="history-head">
+          <h3 id="historyTitle">History <span class="muted">(last 20)</span></h3>
+          <button class="btn btn-ghost btn-sm" id="clearHistory" type="button">Clear history</button>
+        </div>
+        <ul class="history" id="calcHistory"><li class="muted empty-hist">No calculations yet.</li></ul>
+      </div>
+    </aside>
+  </div>
+</section>
       </div>
     </section>
   </main>
 
   <footer class="shell footer">
-    <p>Datewise works entirely in your browser. No accounts, uploads, backend, or tracking.</p>
-    <p class="muted"><a href="tests.html">Run tests</a> · <a href="https://github.com/AyyubAnsari786/Date-Converter" rel="noopener">Source</a></p>
+    <p>Datewise works entirely in your browser. No accounts, uploads, or tracking.</p>
   </footer>
 
+  <div id="copyLive" class="sr-only" aria-live="polite" role="status"></div>
   <div class="toast" id="toast" role="status" aria-live="polite" hidden>Copied to clipboard</div>
 
   <script src="app.js" defer></script>

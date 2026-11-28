@@ -986,7 +986,7 @@
   /* Reset result + clear last-good + cancel pending timers/animation. */
   var RESET_LABEL = '—';
   function resetCalcResult() {
-    var resultEl = $('calcResult'); cancelAutoCopy(); cancelResult(resultEl); calcLastGood = '';
+    var resultEl = $('calcResult'); cancelAutoCopy(); cancelResult(resultEl); calcLastGood = ''; lastCopied = '';
     if (resultEl) { resultEl.dataset.value = RESET_LABEL; resultEl.setAttribute('aria-label', RESET_LABEL); resultEl.textContent = RESET_LABEL; resultEl.removeAttribute('title'); resultEl.classList.remove('calc-pulse', 'calc-changed', 'calc-muted'); }
   }
 

@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://ayyubansari786.github.io/Date-Converter/sitemap.xml

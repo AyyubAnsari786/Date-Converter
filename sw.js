@@ -1,5 +1,5 @@
 /* Datewise service worker — offline cache. No tracking. */
-const CACHE = 'datewise-v1';
+const CACHE = 'datewise-v3';
 const CORE = [
   './',
   './index.html',

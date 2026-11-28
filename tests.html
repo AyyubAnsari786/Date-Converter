@@ -18,6 +18,11 @@
   <p><a href="index.html">← Back to app</a></p>
   <div id="summary">Running…</div>
   <ul id="results"></ul>
+  <div id="test-fixture" hidden>
+    <input id="calcInput" type="text"><b id="calcResult" class="mono">—</b><button id="calcCopy" type="button">copy</button><button id="calculateButton" type="button">calc</button><span id="calcCopied" hidden>Copied</span><span id="calcCopyHint" hidden>Press Copy</span><div id="calcNotice" role="alert"></div><div id="calcMirror"></div><ul id="calcHistory"></ul>
+    <textarea id="textInput"></textarea><div class="text-io"><div class="output-wrap"><div class="output placeholder" id="textOutput">x</div><button class="copy copy-corner" id="copyText" type="button" aria-label="Copy output">copy</button></div></div>
+    <button class="tool" type="button" data-case="upper">UPPER</button>
+  </div>
   <script src="app.js"></script>
   <script src="tests.js"></script>
 </body>

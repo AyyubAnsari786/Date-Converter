@@ -1,4 +1,4 @@
-﻿/* ============================================================
+/* ============================================================
    Datewise - app.js
    Vanilla JS, no build step. Safe parsing, safe math, accessible UI.
    Pure date/calc logic is exported on window.Datewise for tests.
@@ -634,7 +634,7 @@
     if (!ok) ok = fallbackCopy(text);
     if (btn) { btn.classList.add('copied'); clearTimeout(btn._copiedT); btn._copiedT = setTimeout(function () { btn.classList.remove('copied'); }, 1400); }
     if (ok) { toast(opts.message || 'Copied'); announce(opts.announce || 'Result copied'); if (opts.badgeId) flashBadge(opts.badgeId); }
-    else { toast(opts.failMessage || 'Copy failed - use the Copy button'); announce('Copy failed'); }
+    else { if (!opts.quietFail) toast(opts.failMessage || 'Copy failed - use the Copy button'); announce('Copy failed'); }
     return ok;
   }
   function fallbackCopy(text) { try { var ta = doc.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'; ta.setAttribute('readonly', ''); doc.body.appendChild(ta); ta.select(); var ok = doc.execCommand('copy'); doc.body.removeChild(ta); return !!ok; } catch (e) { return false; } }
@@ -737,18 +737,18 @@
   }
 
   function odometerRoll(node, text) {
-    if (!node) return; text = String(text); node.dataset.value = text; node.setAttribute('aria-label', text);
+    if (!node) return; text = String(text); cancelOdometer(node); node.dataset.value = text; node.setAttribute('aria-label', text);
     if (isReduced()) { node.textContent = text; return; }
     clearNode(node);
-    // screen-reader-only accessible value + aria-hidden visual strip
     node.appendChild(el('span', 'sr-only', text));
     var vis = el('span', 'odo-visual'); vis.setAttribute('aria-hidden', 'true'); node.appendChild(vis);
-    var chars = Array.from(text);
+    var chars = Array.from(text); node._rafs = [];
     chars.forEach(function (c) {
-      if (c >= '0' && c <= '9') { var d = el('span', 'odo-digit'); var strip = el('span', 'odo-strip'); for (var i = 0; i <= 9; i++) strip.appendChild(el('span', null, String(i))); d.appendChild(strip); vis.appendChild(d); var digit = +c; W.requestAnimationFrame(function () { strip.style.transform = 'translateY(' + (-digit) + 'em)'; }); }
+      if (c >= '0' && c <= '9') { var d = el('span', 'odo-digit'); var strip = el('span', 'odo-strip'); for (var i = 0; i <= 9; i++) strip.appendChild(el('span', null, String(i))); d.appendChild(strip); vis.appendChild(d); var digit = +c; var id = W.requestAnimationFrame(function () { strip.style.transform = 'translateY(' + (-digit) + 'em)'; }); node._rafs.push(id); }
       else vis.appendChild(el('span', 'odo-static', c));
     });
   }
+  function cancelOdometer(node) { if (!node) return; if (node._rafs && node._rafs.length) { node._rafs.forEach(function (id) { W.cancelAnimationFrame(id); }); node._rafs = []; } if (node._raf != null) { W.cancelAnimationFrame(node._raf); node._raf = null; } }
 
   function renderCharFlip(node, text) {
     clearNode(node); text = String(text); node.dataset.raw = text; var chars = Array.from(text);
@@ -909,12 +909,29 @@
   function snapshotUndo() { var inp = $('textInput'); if (!inp) return; var v = inp.value; clearTimeout(undoTimer); undoTimer = setTimeout(function () { if (v !== lastSnapshot) { undoStack.push(lastSnapshot); if (undoStack.length > 100) undoStack.shift(); redoStack = []; lastSnapshot = v; } }, 350); }
   function undoText() { var inp = $('textInput'); if (!inp || !undoStack.length) return; redoStack.push(inp.value); inp.value = undoStack.pop(); lastSnapshot = inp.value; updateCounts(); }
   function redoText() { var inp = $('textInput'); if (!inp || !redoStack.length) return; undoStack.push(inp.value); inp.value = redoStack.pop(); lastSnapshot = inp.value; updateCounts(); }
-  function applyTransform(type) {
-    var inp = $('textInput'); var out = $('textOutput'); if (!inp || !out) return; var source = inp.value; if (!source.trim() && type !== 'trim') { toast('Enter some text first'); return; }
-    var result = transformText(type, source); renderCharFlip(out, result); out.classList.remove('placeholder');
-    // AUTO-COPY transformed output (never copy empty), with Copied confirmation.
-    if (String(result).trim() !== '') copyToClipboard(result, $('copyText'), { message: 'Copied', announce: 'Result copied', failMessage: 'Copy failed - use the Copy button' });
+  var activeCase = null, textApplyTimer = null, textCopyTimer = null, lastTextCopied = '';
+  function setActiveCase(type) {
+    activeCase = type || null;
+    doc.querySelectorAll('[data-case]').forEach(function (b) { var on = b.getAttribute('data-case') === type; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
   }
+  function applyTransform(type, opts) {
+    opts = opts || {}; var inp = $('textInput'); var out = $('textOutput'); if (!inp || !out) return;
+    var effective = type || activeCase; if (!effective) return;
+    if (type) setActiveCase(type);
+    var source = inp.value; if (!source.trim() && effective !== 'trim') { /* nothing to transform; don't copy empty */ }
+    var result = transformText(effective, source); renderCharFlip(out, result); out.classList.remove('placeholder');
+    scheduleTextCopy(result, !!opts.immediate);
+  }
+  /* re-apply active case live on edit (no-op if no case selected) */
+  function reapplyActive() { if (!activeCase) return; var inp = $('textInput'); if (!inp) return; applyTransform(activeCase, { immediate: false }); }
+  function scheduleTextCopy(text, immediate) {
+    text = String(text == null ? '' : text); clearTimeout(textCopyTimer);
+    if (!text.trim()) return; // never copy empty
+    if (immediate) { doTextCopy(text); return; }
+    textCopyTimer = setTimeout(function () { doTextCopy(text); }, 400); // debounce ~400ms
+  }
+  function doTextCopy(text) { if (!String(text).trim()) return; if (text === lastTextCopied) return; lastTextCopied = text; copyToClipboard(text, $('copyText'), { message: 'Copied', announce: 'Result copied', quietFail: true }); }
+
   function findReplace(all) {
     var inp = $('textInput'); var out = $('textOutput'); if (!inp || !out) return; var find = $('findInput') ? $('findInput').value : ''; var repl = $('replaceInput') ? $('replaceInput').value : ''; if (find === '') { toast('Enter text to find'); return; }
     var source = inp.value; var result; if (all) result = source.split(find).join(repl); else { var idx = source.indexOf(find); result = idx < 0 ? source : source.slice(0, idx) + repl + source.slice(idx + find.length); }
@@ -924,7 +941,7 @@
   /* ============================================================ CALCULATOR ============================================================ */
   var calcHistory = [];
   var CALC_HISTORY_MAX = 20;
-  var calcLastGood = '—';
+  var calcLastGood = '';
 
   function renderHistory() {
     var list = $('calcHistory'); if (!list) return; clearNode(list);
@@ -940,7 +957,7 @@
       list.appendChild(li);
     });
   }
-  function reuseHistory(expr) { var inp = $('calcInput'); if (!inp) return; inp.value = expr; inp.focus(); updateCalcLive(); }
+  function reuseHistory(expr) { var inp = $('calcInput'); if (!inp) return; inp.value = expr; inp.focus(); resetCalcResult(); updateCalcLive(); }
   function pushHistory(expr, result) { calcHistory.unshift({ expr: expr, result: result }); calcHistory = calcHistory.slice(0, CALC_HISTORY_MAX); renderHistory(); }
   function clearHistory() { calcHistory = []; renderHistory(); }
 
@@ -953,41 +970,93 @@
     catch (e) { return { ok: false }; }
   }
 
-  function setCalcResult(text, title) {
-    var resultEl = $('calcResult'); if (!resultEl) return;
-    if (title) resultEl.title = title; else resultEl.removeAttribute('title');
-    var prev = resultEl.dataset.value;
-    odometerRoll(resultEl, text);
-    if (prev !== text) pulseResult(resultEl);
-  }
+  function cancelResult(node) { cancelOdometer(node); if (node) { clearTimeout(node._pulseT); } clearTimeout(node && node._t); }
   function pulseResult(el) {
     // reduced-motion: simple color change instead of blink/roll
     el.classList.remove('calc-pulse', 'calc-changed'); void el.offsetWidth;
     el.classList.add(isReduced() ? 'calc-changed' : 'calc-pulse');
     clearTimeout(el._pulseT); el._pulseT = setTimeout(function () { el.classList.remove('calc-pulse', 'calc-changed'); }, 500);
   }
+  function setCalcResult(text, title) {
+    var resultEl = $('calcResult'); if (!resultEl) return;
+    if (title) resultEl.title = title; else resultEl.removeAttribute('title');
+    var prev = resultEl.dataset.value; cancelResult(resultEl); odometerRoll(resultEl, text); if (prev !== text) pulseResult(resultEl);
+  }
 
-  /* LIVE update while typing/tapping — muted preview, never an error flash. */
+  /* Reset result + clear last-good + cancel pending timers/animation. */
+  var RESET_LABEL = '—';
+  function resetCalcResult() {
+    var resultEl = $('calcResult'); cancelAutoCopy(); cancelResult(resultEl); calcLastGood = ''; lastCopied = '';
+    if (resultEl) { resultEl.dataset.value = RESET_LABEL; resultEl.setAttribute('aria-label', RESET_LABEL); resultEl.textContent = RESET_LABEL; resultEl.removeAttribute('title'); resultEl.classList.remove('calc-pulse', 'calc-changed', 'calc-muted'); }
+  }
+
+  /* LIVE update while typing/tapping. Exact echo; muted preview; never error; never stale. */
   function updateCalcLive() {
     var inp = $('calcInput'); var resultEl = $('calcResult'); var notice = $('calcNotice'); if (!inp || !resultEl) return;
     if (notice) { notice.hidden = true; notice.textContent = ''; }
     renderCalcMirror();
-    var res = computeCalc(inp.value);
-    if (res.ok) { setCalcResult(res.value, res.title || null); resultEl.classList.remove('calc-muted'); calcLastGood = res.value; }
-    else { resultEl.textContent = inp.value.trim() ? calcLastGood : '—'; resultEl.classList.add('calc-muted'); } // muted preview, no error
+    var raw = inp.value;
+    // EMPTY -> immediate reset, cancel pending animation/copy, no stale value
+    if (!raw.trim()) { resetCalcResult(); return; }
+    var res = computeCalc(raw);
+    if (res.ok) {
+      cancelResult(resultEl); odometerRoll(resultEl, res.value); resultEl.classList.remove('calc-muted');
+      var prev = resultEl.dataset.prev; resultEl.dataset.prev = res.value; if (prev !== res.value) pulseResult(resultEl);
+      calcLastGood = res.value;
+      // AUTO-COPY when a real operation is present; debounced ~400ms; once per settled value
+      if (hasOperator(raw)) scheduleAutoCopy(raw.trim(), res.copy);
+      else cancelAutoCopy();
+    } else {
+      cancelAutoCopy(); // invalid/incomplete: no copy
+      // muted last good for THIS expression; never error; never stale other expression
+      resultEl.dataset.value = calcLastGood || RESET_LABEL; resultEl.setAttribute('aria-label', calcLastGood || RESET_LABEL); resultEl.textContent = calcLastGood || RESET_LABEL; resultEl.classList.add('calc-muted');
+    }
   }
 
-  /* COMPLETION: '=', Enter, or Calculate. Single result + history + AUTO-COPY. */
+  /* COMPLETION: '=', Enter, or Calculate. Result + history once + AUTO-COPY. */
   function completeCalc() {
     var inp = $('calcInput'); var resultEl = $('calcResult'); var notice = $('calcNotice'); if (!inp || !resultEl) return;
     if (notice) { notice.hidden = true; notice.textContent = ''; }
-    var raw = inp.value.trim(); if (!raw) return;
+    var raw = inp.value.trim(); if (!raw) { resetCalcResult(); return; }
+    cancelAutoCopy();
     var res = computeCalc(raw);
     if (!res.ok) { showError(notice, 'That expression can’t be calculated. Use numbers, +, −, ×, ÷, %, parentheses, and unary minus.'); resultEl.classList.add('calc-muted'); return; }
     setCalcResult(res.value, res.title || null); resultEl.classList.remove('calc-muted'); calcLastGood = res.value;
-    pushHistory(raw, res.copy);
-    autoCopyResult(res.copy);
+    pushHistoryOnce(raw, res.copy); if (hasOperator(raw)) autoCopy(res.copy);
   }
+
+  /* auto-copy plumbing */
+  var autoCopyTimer = null, lastCopied = '', lastHistorySig = '';
+  function cancelAutoCopy() { clearTimeout(autoCopyTimer); autoCopyTimer = null; }
+  function hasOperator(expr) { var s = stripCurrencyAndCommas(expr); return /[+*/%]/.test(s) || /\d\s*-/.test(s) || /\)\s*-/.test(s) || /\d\s*-\s*[\d(.]/.test(s); }
+  function scheduleAutoCopy(raw, copyVal) {
+    copyVal = String(copyVal == null ? '' : copyVal);
+    cancelAutoCopy();
+    autoCopyTimer = setTimeout(function () {
+      autoCopyTimer = null; var inp = $('calcInput'); if (!inp) return; var cur = inp.value.trim(); if (!cur) return;
+      var res = computeCalc(cur); if (!res.ok) return; if (!hasOperator(cur)) return; // lone number -> not copied
+      pushHistoryOnce(cur, res.copy); autoCopy(res.copy);
+    }, 400);
+  }
+  function autoCopy(copyVal) {
+    copyVal = String(copyVal == null ? '' : copyVal);
+    if (!copyVal.trim() || copyVal === RESET_LABEL || copyVal === '—') return; // never copy empty/invalid
+    if (copyVal === lastCopied) return; // skip if equals last copied
+    lastCopied = copyVal; doCopy(copyVal);
+  }
+  async function doCopy(text) {
+    var ok = false;
+    try { ok = await copyToClipboard(text, $('calcCopy'), { badgeId: 'calcCopied', message: 'Copied', announce: 'Result copied', quietFail: true }); } catch (e) { ok = false; }
+    if (!ok) { lastCopied = ''; showPressCopyHint(); } // both failed: subtle hint, no error toast every keystroke
+  }
+  function showPressCopyHint() { var h = $('calcCopyHint'); if (!h) return; h.hidden = false; clearTimeout(h._t); h._t = setTimeout(function () { h.hidden = true; }, 2500); }
+  function pushHistoryOnce(raw, result) { raw = (raw || '').trim(); var sig = raw + '=' + result; if (calcHistory[0] && calcHistory[0].expr === raw && calcHistory[0].result === result) return; if (sig === lastHistorySig) return; lastHistorySig = sig; pushHistory(raw, result); }
+
+  /* reset on clear/backspace/history */
+  function calcInsert(str) { var inp = $('calcInput'); if (!inp) return; inp.value = inp.value + str; inp.focus(); updateCalcLive(); flashNewChar(); }
+  function calcBackspace() { var inp = $('calcInput'); if (!inp) return; inp.value = inp.value.slice(0, -1); inp.focus(); updateCalcLive(); flashNewChar(); }
+  function calcClear() { var inp = $('calcInput'); if (!inp) return; inp.value = ''; inp.focus(); resetCalcResult(); renderCalcMirror(); if ($('calcNotice')) $('calcNotice').hidden = true; }
+
   /* Back-compat alias used elsewhere. */
   function runCalc() { completeCalc(); }
 
@@ -1089,14 +1158,14 @@
     var textInput = $('textInput');
     if (textInput) {
       lastSnapshot = textInput.value; undoStack.push('');
-      textInput.addEventListener('input', function () { updateCounts(); snapshotUndo(); });
+      textInput.addEventListener('input', function () { updateCounts(); snapshotUndo(); reapplyActive(); });
       textInput.addEventListener('keydown', function (e) { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); undoText(); } if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) { e.preventDefault(); redoText(); } });
     }
-    doc.querySelectorAll('[data-case]').forEach(function (btn) { btn.addEventListener('click', function () { applyTransform(btn.getAttribute('data-case')); }); });
+    doc.querySelectorAll('[data-case]').forEach(function (btn) { btn.addEventListener('click', function () { applyTransform(btn.getAttribute('data-case'), { immediate: true }); }); btn.setAttribute('aria-pressed', 'false'); });
     var undoBtn = $('undoText'); if (undoBtn) undoBtn.addEventListener('click', undoText);
     var redoBtn = $('redoText'); if (redoBtn) redoBtn.addEventListener('click', redoText);
     var clearText = $('clearText');
-    if (clearText) clearText.addEventListener('click', function () { var inp = $('textInput'); var out = $('textOutput'); if (inp) { undoStack.push(inp.value); inp.value = ''; } if (out) { out.textContent = 'Your transformed text will appear here.'; out.classList.add('placeholder'); delete out.dataset.raw; } lastSnapshot = ''; updateCounts(); });
+    if (clearText) clearText.addEventListener('click', function () { var inp = $('textInput'); var out = $('textOutput'); if (inp) { undoStack.push(inp.value); inp.value = ''; } if (out) { out.textContent = 'Your transformed text will appear here.'; out.classList.add('placeholder'); delete out.dataset.raw; } lastSnapshot = ''; lastTextCopied = ''; updateCounts(); });
     var findReplaceBtn = $('findReplaceBtn'); if (findReplaceBtn) findReplaceBtn.addEventListener('click', function () { findReplace(false); });
     var findReplaceAllBtn = $('findReplaceAllBtn'); if (findReplaceAllBtn) findReplaceAllBtn.addEventListener('click', function () { findReplace(true); });
 

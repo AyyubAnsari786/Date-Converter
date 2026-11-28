@@ -111,3 +111,38 @@ avigator.clipboard + **document.execCommand('copy')** fallback; never copies emp
 
 ### Tests
 - Verified: 148 (suite) + 41 + 28 + 28 checks; live/auto-copy/no-keystroke-copy/fallback/history/footer all green.
+
+---
+
+## Fix round (branch upgrade-datewise-calc-fix)
+
+### 1. Calculator: live result follows input exactly
+- updateCalcLive() echoes a lone number with digit grouping immediately (no operator needed to display); 12?12, 12+?12 muted, 12+12?24.
+- **Empty-input reset**: when the box is emptied (backspace, select-all delete, Clear, or C key) the result resets immediately to —.
+  - clears calcLastGood and esultEl.dataset.value;
+  - cancels pending equestAnimationFrame + pulse setTimeout in odometerRoll()/pulseResult() so no stale animation can repaint an old value;
+  - same reset applied in calcClear(), calcBackspace(), euseHistory(), and updateCalcLive().
+- **Invalid/incomplete** shows last good value **muted**, never an error, never stale from a previous different expression.
+
+### 2. Calculator: auto-copy as soon as a calculation is complete
+- Auto-copy when expression contains **at least one operator** (+ - * / %, incl. binary -) and evaluates; **=, Enter, Calculate still work too**.
+- **Lone number not copied** (nothing calculated). **~400 ms debounce** after last keystroke (12+12+5 copies once 29, not 24+29). **Skip if equals last copied.** Runs from the typing/tapping event chain; copyToClipboard() execCommand fallback. On total failure, **subtle 'Press Copy' hint** (#calcCopyHint), no error toast per keystroke (quietFail).
+- **Copied** badge + checkmark + ria-live Result copied, once per copy. **History once** per settled expression or =/Enter (not per keystroke); pushHistoryOnce. **Never copy empty/invalid/—**.
+- =, Enter, Calculate completeCalc() triggers copy once (no double).
+- Manual **copy icon beside result** (#calcCopy) retained. Labeled ria-label.
+
+### 3. Text case tools
+- **Active case stays active** (.active + ria-pressed); **editing re-applies it live** and **auto-copies output** (same ~400 ms debounce, Copied, never empty). Clicking a case copies immediately (kept).
+- **Copy icon moved into top-right corner of output box** (position:absolute; top/right 10px; 32–36px; aria-label='Copy output'); output padding-right so text never runs under it; **checkmark success**; visible on mobile. id=copyText **stable**; #copyText references updated.
+- **Removed large bottom 'Copy output' button**; kept **Undo**, **Redo**, **Clear text**.
+
+### 4. Cache
+- sw.js CACHE datewise-v1 ? **datewise-v3**.
+
+### 5. Tests
+- 	ests.html/	ests.js (unlinked from UI, file kept): empty input ? — + no stale after animation; 12?12 + lone-not-copied; 12+12?24 + exactly one write; 12+12+5?one 29 not two; incomplete?muted no copy; Clear reset; text auto-copy; copy icon inside output box; #copyText bottom removed; #copyText id stable; active re-apply + edit auto-copy; no empty auto-copy. Async + clipboard-stubbed.
+
+### Shared copy
+- One **copyToClipboard()** + quietFail; copyText alias; used by Convert/Calculator/Text. #copyLive ria-live Result copied.
+
+**Not merged** (per instruction): branch upgrade-datewise-calc-fix.
